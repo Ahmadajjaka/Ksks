@@ -1,0 +1,93 @@
+
+name: Extract ZIP and Remove Archive
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: extract-zip-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  extract:
+    name: Extract ZIP into Repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.ref_name }}
+          fetch-depth: 0
+
+      - name: Extract ZIP Safely
+        shell: bash
+        run: |
+          python3 <<'PY'
+          from pathlib import Path
+          from zipfile import ZipFile
+          import stat
+
+          root = Path.cwd().resolve()
+          archive = root / "خردوات-المامو (3).zip"
+
+          if not archive.is_file():
+              raise SystemExit("ZIP file not found")
+
+          with ZipFile(archive, "r") as zf:
+              for item in zf.infolist():
+                  name = item.filename
+
+                  if not name or name.endswith("/"):
+                      continue
+
+                  target = (root / name).resolve()
+
+                  try:
+                      target.relative_to(root)
+                  except ValueError:
+                      raise SystemExit(
+                          f"Unsafe ZIP path: {name}"
+                      )
+
+                  mode = item.external_attr >> 16
+                  if stat.S_ISLNK(mode):
+                      raise SystemExit(
+                          f"Symbolic link rejected: {name}"
+                      )
+
+                  target.parent.mkdir(
+                      parents=True, exist_ok=True
+                  )
+
+                  with zf.open(item) as source:
+                      with target.open("wb") as dest:
+                          while chunk := source.read(1024 * 1024):
+                              dest.write(chunk)
+
+          print("Extraction completed successfully.")
+          PY
+
+      - name: Delete Original ZIP
+        run: rm -- "خردوات-المامو (3).zip"
+
+      - name: Commit and Push Changes
+        shell: bash
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email \
+            "41898282+github-actions[bot]@users.noreply.github.com"
+
+          git add -A
+
+          if git diff --cached --quiet; then
+            echo "No changes found."
+            exit 0
+          fi
+
+          git commit -m "Extract ZIP and remove archive [skip ci]"
+          git push origin "HEAD:${{ github.ref_name }}"
