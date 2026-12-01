@@ -15,7 +15,7 @@ jobs:
   extract:
     name: Extract ZIP into Repository
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 30
 
     steps:
       - name: Checkout Repository
@@ -33,12 +33,23 @@ jobs:
           import stat
 
           root = Path.cwd().resolve()
-          archive = root / "خردوات-المامو (3).zip"
+          archive = root / "خردوات-المامو (4).zip"
 
           if not archive.is_file():
-              raise SystemExit("ZIP file not found")
+              print("Files available in repository:")
+              for p in root.iterdir():
+                  print(repr(p.name))
+              raise SystemExit("ERROR: ZIP file not found")
+
+          print(f"Found archive: {archive.name}")
 
           with ZipFile(archive, "r") as zf:
+              bad_file = zf.testzip()
+              if bad_file:
+                  raise SystemExit(
+                      f"Corrupted ZIP entry: {bad_file}"
+                  )
+
               for item in zf.infolist():
                   name = item.filename
 
@@ -66,14 +77,25 @@ jobs:
 
                   with zf.open(item) as source:
                       with target.open("wb") as dest:
-                          while chunk := source.read(1024 * 1024):
+                          while True:
+                              chunk = source.read(1024 * 1024)
+                              if not chunk:
+                                  break
                               dest.write(chunk)
 
           print("Extraction completed successfully.")
           PY
 
+      - name: Verify Extracted Files
+        shell: bash
+        run: |
+          echo "Extracted repository files:"
+          find . -type f \
+            ! -path "./.git/*" \
+            ! -name "*.zip" | head -200
+
       - name: Delete Original ZIP
-        run: rm -- "خردوات-المامو (3).zip"
+        run: rm -- "خردوات-المامو (4).zip"
 
       - name: Commit and Push Changes
         shell: bash
