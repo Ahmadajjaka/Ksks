@@ -90,7 +90,7 @@ abstract class MamoDatabase : RoomDatabase() {
     companion object {
         const val DB_NAME = "mamo_accounting.db"
 
-        val FOREIGN_KEY_CALLBACK = object : Callback() {
+        val FOREIGN_KEY_CALLBACK = object : RoomDatabase.Callback() {
             override fun onOpen(db: SupportSQLiteDatabase) {
                 super.onOpen(db)
                 db.setForeignKeyConstraintsEnabled(true)
